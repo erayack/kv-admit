@@ -44,6 +44,12 @@ struct Args {
     prior_decode_len: f64,
     #[arg(long, default_value_t = 64.0)]
     prior_decode_stddev: f64,
+    /// Optional lower bound for ewma-quantile's adaptive mean. Defaults to no floor.
+    #[arg(long)]
+    quantile_mean_floor: Option<f64>,
+    /// Optional lower bound for ewma-quantile's adaptive stddev. Defaults to no floor.
+    #[arg(long)]
+    quantile_stddev_floor: Option<f64>,
     #[arg(long, default_value_t = 1.0)]
     quantile_k: f64,
     #[arg(long, default_value_t = 100_000)]
@@ -82,6 +88,8 @@ fn main() -> Result<()> {
         alpha: args.alpha,
         prior_decode_len: args.prior_decode_len,
         prior_decode_stddev: args.prior_decode_stddev,
+        quantile_mean_floor: args.quantile_mean_floor,
+        quantile_stddev_floor: args.quantile_stddev_floor,
         quantile_k: args.quantile_k,
         max_ticks: args.max_ticks,
     };

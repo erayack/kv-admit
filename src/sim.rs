@@ -12,6 +12,8 @@ pub struct SimOptions {
     pub alpha: f64,
     pub prior_decode_len: f64,
     pub prior_decode_stddev: f64,
+    pub quantile_mean_floor: Option<f64>,
+    pub quantile_stddev_floor: Option<f64>,
     pub quantile_k: f64,
     pub max_ticks: u64,
 }
@@ -30,6 +32,18 @@ impl SimOptions {
         }
         if !self.prior_decode_stddev.is_finite() || self.prior_decode_stddev < 0.0 {
             bail!("prior_decode_stddev must be finite and >= 0");
+        }
+        if self
+            .quantile_mean_floor
+            .is_some_and(|v| !v.is_finite() || v < 1.0)
+        {
+            bail!("quantile_mean_floor must be finite and >= 1 when set");
+        }
+        if self
+            .quantile_stddev_floor
+            .is_some_and(|v| !v.is_finite() || v < 0.0)
+        {
+            bail!("quantile_stddev_floor must be finite and >= 0 when set");
         }
         if !self.quantile_k.is_finite() || self.quantile_k < 0.0 {
             bail!("quantile_k must be finite and >= 0");
@@ -127,6 +141,8 @@ pub fn run_simulation(
         options.alpha,
         options.prior_decode_len,
         options.prior_decode_stddev,
+        options.quantile_mean_floor,
+        options.quantile_stddev_floor,
         options.quantile_k,
     );
     let mut arrivals_vec: Vec<_> = trace
@@ -315,6 +331,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 1.0,
             prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 1,
         };
@@ -336,6 +354,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 1.0,
             prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 1,
         };
@@ -351,6 +371,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 1.0,
             prior_decode_stddev: -1.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 1,
         };
@@ -362,10 +384,41 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 1.0,
             prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: f64::NAN,
             max_ticks: 1,
         };
         assert!(bad_k.validate().is_err());
+    }
+
+    #[test]
+    fn validates_quantile_floor_parameters_at_sim_options_boundary() {
+        let bad_mean_floor = SimOptions {
+            model: tiny_model(),
+            budget_bytes: 1_000,
+            alpha: 0.5,
+            prior_decode_len: 1.0,
+            prior_decode_stddev: 64.0,
+            quantile_mean_floor: Some(0.0),
+            quantile_stddev_floor: None,
+            quantile_k: 1.0,
+            max_ticks: 1,
+        };
+        assert!(bad_mean_floor.validate().is_err());
+
+        let bad_stddev_floor = SimOptions {
+            model: tiny_model(),
+            budget_bytes: 1_000,
+            alpha: 0.5,
+            prior_decode_len: 1.0,
+            prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: Some(f64::INFINITY),
+            quantile_k: 1.0,
+            max_ticks: 1,
+        };
+        assert!(bad_stddev_floor.validate().is_err());
     }
 
     #[test]
@@ -376,6 +429,8 @@ mod tests {
             alpha: 1.5,
             prior_decode_len: 1.0,
             prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 1,
         };
@@ -387,6 +442,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: f64::NAN,
             prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 1,
         };
@@ -415,6 +472,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 50.0,
             prior_decode_stddev: 50.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 1,
         };
@@ -460,6 +519,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 50.0,
             prior_decode_stddev: 0.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 100,
         };
@@ -494,6 +555,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 10.0,
             prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 10,
         };
@@ -526,6 +589,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 1.0,
             prior_decode_stddev: 0.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 20,
         };
@@ -560,6 +625,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 1.0,
             prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 2,
         };
@@ -583,6 +650,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 10.0,
             prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 0,
         };
@@ -617,6 +686,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 1.0,
             prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 0,
         };
@@ -645,6 +716,8 @@ mod tests {
             alpha: 0.5,
             prior_decode_len: 10.0,
             prior_decode_stddev: 64.0,
+            quantile_mean_floor: None,
+            quantile_stddev_floor: None,
             quantile_k: 1.0,
             max_ticks: 100,
         };

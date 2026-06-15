@@ -14,13 +14,15 @@ The factor of `2` accounts for key and value tensors. A live request consumes th
 
 - `naive`: reserves `prompt_len + max_tokens` before admission.
 - `ewma`: reserves `prompt_len + predicted_decode_len`, where predictions are updated from completed requests.
-- `ewma-quantile`: reserves `prompt_len + ceil(EWMA mean + k·EWMA stddev)`, capped at `max_tokens`.
+- `ewma-quantile`: reserves `prompt_len + ceil(EWMA mean + k·EWMA stddev)`, capped at `max_tokens`. Optional quantile-only floors can keep the adaptive mean/stddev from decaying below configured safety margins.
 - `ewma-preempt`: uses EWMA reservation and terminates running requests under memory pressure, recording wasted decoded tokens.
 
 Prediction knobs:
 
 - `--prior-decode-stddev`: initial uncertainty for the quantile predictor.
 - `--quantile-k`: safety margin multiplier. Higher values reserve more memory, usually reducing budget violations at the cost of concurrency.
+- `--quantile-mean-floor`: optional lower bound for the `ewma-quantile` adaptive mean. Leave unset for the original fully adaptive predictor.
+- `--quantile-stddev-floor`: optional lower bound for the `ewma-quantile` adaptive stddev. Leave unset for the original fully adaptive predictor.
 
 ## Demo
 
@@ -40,7 +42,7 @@ Outputs:
 
 Goodput is `net_completed_tokens / makespan_ticks`, where `net_completed_tokens = completed_tokens - wasted_tokens`. This keeps preempted work from making a policy look faster than it is.
 
-The quantile predictor updates both decode-length mean and uncertainty online: after each completion it applies EWMA to the mean and the standard exponentially-weighted incremental variance, `(1-α) * (variance + α * (observed - old_mean)^2)`. That adaptive variance is what turns bare EWMA into a safety-margin reservation.
+The quantile predictor updates both decode-length mean and uncertainty online: after each completion it applies EWMA to the mean and the standard exponentially-weighted incremental variance, `(1-α) * (variance + α * (observed - old_mean)^2)`. That adaptive variance is what turns bare EWMA into a safety-margin reservation. When `--quantile-mean-floor` or `--quantile-stddev-floor` is set, only `ewma-quantile` applies those floors after each update; `ewma` and `ewma-preempt` remain fully adaptive.
 
 CSV traces can be supplied with:
 
