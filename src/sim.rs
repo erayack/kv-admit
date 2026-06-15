@@ -216,7 +216,7 @@ pub fn run_simulation(
                 let done = running.swap_remove(i);
                 reserved_total -= bytes_per_token * done.reserved_tokens;
                 live_total -= bytes_per_token * done.live_tokens();
-                policy.observe_completion(done.true_decode_len);
+                policy.observe_completion(done.prompt_len, done.true_decode_len);
                 c.completed_tokens += done.true_decode_len;
                 c.completed += 1;
             } else {
