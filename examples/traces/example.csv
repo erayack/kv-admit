@@ -1,0 +1,5 @@
+arrival_tick,prompt_len,true_decode_len,max_tokens
+0,256,64,128
+0,512,80,160
+2,1024,120,256
+4,128,32,64
