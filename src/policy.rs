@@ -24,7 +24,10 @@ pub struct PolicyState {
     buckets: Vec<BucketStats>,
 }
 #[derive(Debug, Clone)]
-struct BucketStats { mean: f64, variance: f64 }
+struct BucketStats {
+    mean: f64,
+    variance: f64,
+}
 
 impl PolicyState {
     pub fn new(
@@ -52,13 +55,19 @@ impl PolicyState {
                 0.0
             },
             quantile_k,
-            buckets: (0..8).map(|_| BucketStats { mean: prior_decode_len.max(1.0), variance: prior_decode_stddev.powi(2).max(0.0) }).collect(),
+            buckets: (0..8)
+                .map(|_| BucketStats {
+                    mean: prior_decode_len.max(1.0),
+                    variance: prior_decode_stddev.powi(2).max(0.0),
+                })
+                .collect(),
         }
     }
 
     fn prompt_bucket(&self, prompt_len: u64) -> usize {
         let log2 = u64::BITS as usize - prompt_len.max(1).leading_zeros() as usize - 1;
-        log2.saturating_sub(4).min(self.buckets.len().saturating_sub(1))
+        log2.saturating_sub(4)
+            .min(self.buckets.len().saturating_sub(1))
     }
 
     pub fn reserved_tokens(&self, req: &WaitingRequest) -> u64 {
@@ -83,7 +92,9 @@ impl PolicyState {
                     } else {
                         1024.0
                     };
-                    (b.mean + self.quantile_k * b.variance.sqrt()).ceil().max(floor) as u64
+                    (b.mean + self.quantile_k * b.variance.sqrt())
+                        .ceil()
+                        .max(floor) as u64
                 }
             }
         };
@@ -102,13 +113,23 @@ impl PolicyState {
     pub fn observe_completion(&mut self, prompt_len: u64, true_decode_len: u64) {
         let observed = true_decode_len as f64;
         if self.kind == PolicyKind::PromptBucketQuantile {
-            let idx = self.prompt_bucket(prompt_len); let b = &mut self.buckets[idx]; let old_mean = b.mean;
+            let idx = self.prompt_bucket(prompt_len);
+            let b = &mut self.buckets[idx];
+            let old_mean = b.mean;
             b.mean = (self.alpha * observed + (1.0 - self.alpha) * old_mean).max(self.mean_floor);
-            b.variance = ((1.0 - self.alpha) * (b.variance + self.alpha * (observed - old_mean).powi(2))).max(self.variance_floor);
-        } else if matches!(self.kind, PolicyKind::Ewma | PolicyKind::EwmaQuantile | PolicyKind::EwmaPreempt) {
+            b.variance = ((1.0 - self.alpha)
+                * (b.variance + self.alpha * (observed - old_mean).powi(2)))
+            .max(self.variance_floor);
+        } else if matches!(
+            self.kind,
+            PolicyKind::Ewma | PolicyKind::EwmaQuantile | PolicyKind::EwmaPreempt
+        ) {
             let old_mean = self.mean;
-            self.mean = (self.alpha * observed + (1.0 - self.alpha) * old_mean).max(self.mean_floor);
-            self.variance = ((1.0 - self.alpha) * (self.variance + self.alpha * (observed - old_mean).powi(2))).max(self.variance_floor);
+            self.mean =
+                (self.alpha * observed + (1.0 - self.alpha) * old_mean).max(self.mean_floor);
+            self.variance = ((1.0 - self.alpha)
+                * (self.variance + self.alpha * (observed - old_mean).powi(2)))
+            .max(self.variance_floor);
         }
     }
 
