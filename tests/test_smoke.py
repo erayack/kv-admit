@@ -54,7 +54,7 @@ def test_zero_budget_raises_value_error():
         kv_admit.run(trace, "naive", TINY_MODEL, budget_bytes=0)
 
 
-def test_sweep_returns_dataframeable_rows_for_50_seeds_and_4_policies():
+def test_sweep_returns_dataframeable_rows_for_50_seeds_and_5_policies():
     model = {"layers": 32, "kv_heads": 8, "head_dim": 128, "dtype_bytes": 2}
     traces = [
         {"seed": seed, "trace": kv_admit.synthetic_trace(seed, 5)}
@@ -63,13 +63,20 @@ def test_sweep_returns_dataframeable_rows_for_50_seeds_and_4_policies():
 
     rows = kv_admit.sweep(
         traces,
-        ["naive", "ewma", "ewma-quantile", "ewma-preempt"],
+        ["naive", "ewma", "ewma-quantile", "prompt-bucket-quantile", "ewma-preempt"],
         model=model,
     )
 
-    assert len(rows) == 50 * 4
+    assert len(rows) == 50 * 5
     assert all(isinstance(row, dict) for row in rows)
     assert {"seed", "k", "policy", "budget_respected"}.issubset(rows[0].keys())
+    assert {row["policy"] for row in rows} == {
+        "naive",
+        "ewma",
+        "ewma-quantile",
+        "prompt-bucket-quantile",
+        "ewma-preempt",
+    }
 
 
 def test_csv_helpers_roundtrip_trace(tmp_path):

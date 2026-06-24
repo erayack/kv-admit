@@ -41,9 +41,10 @@ fn parse_policy(raw: &str) -> PyResult<PolicyKind> {
         "naive" => Ok(PolicyKind::Naive),
         "ewma" => Ok(PolicyKind::Ewma),
         "ewma-quantile" => Ok(PolicyKind::EwmaQuantile),
+        "prompt-bucket-quantile" => Ok(PolicyKind::PromptBucketQuantile),
         "ewma-preempt" => Ok(PolicyKind::EwmaPreempt),
         other => Err(PyValueError::new_err(format!(
-            "unknown policy '{other}'; expected one of: naive, ewma, ewma-quantile, ewma-preempt"
+            "unknown policy '{other}'; expected one of: naive, ewma, ewma-quantile, prompt-bucket-quantile, ewma-preempt"
         ))),
     }
 }
@@ -367,6 +368,28 @@ fn sweep(
         }
     }
     Ok(rows.into_py(py))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn policy_strings_roundtrip_through_python_parser() {
+        let policies = [
+            PolicyKind::Naive,
+            PolicyKind::Ewma,
+            PolicyKind::EwmaQuantile,
+            PolicyKind::PromptBucketQuantile,
+            PolicyKind::EwmaPreempt,
+        ];
+
+        for policy in policies {
+            let raw = policy_to_str(policy);
+            let parsed = parse_policy(raw).expect("policy string should parse");
+            assert_eq!(parsed, policy);
+        }
+    }
 }
 
 #[pymodule]

@@ -36,22 +36,20 @@ struct Row {
 }
 fn trace(seed: u64, shape: DecodeShape) -> Vec<TraceRequest> {
     let mut rng = StdRng::seed_from_u64(seed ^ ((shape as u64) << 32));
-    let prompt_dist = LogNormal::new(6.0, 0.8).unwrap();
+    let prompt_dist: LogNormal<f64> = LogNormal::new(6.0, 0.8).unwrap();
     let (mu, sigma) = match shape {
         DecodeShape::DemoLogNormal => (4.0, 0.9),
         DecodeShape::HeavyLogNormal => (4.0, 1.45),
         DecodeShape::SpikyLongTail => (3.6, 0.75),
     };
-    let decode_dist = LogNormal::new(mu, sigma).unwrap();
+    let decode_dist: LogNormal<f64> = LogNormal::new(mu, sigma).unwrap();
     let mut arrival = 0;
     (0..COUNT)
         .map(|_| {
             arrival += rng.gen_range(0..=2);
-            let prompt_len = (prompt_dist.sample(&mut rng) as f64)
-                .round()
-                .clamp(16.0, 8192.0) as u64;
+            let prompt_len = prompt_dist.sample(&mut rng).round().clamp(16.0, 8192.0) as u64;
             let prompt_scale = ((prompt_len as f64) / 768.0).powf(0.85).clamp(0.20, 3.0);
-            let mut decode = ((decode_dist.sample(&mut rng) as f64) * prompt_scale)
+            let mut decode = (decode_dist.sample(&mut rng) * prompt_scale)
                 .round()
                 .clamp(1.0, 4096.0) as u64;
             if shape == DecodeShape::SpikyLongTail && prompt_len > 512 && rng.gen_bool(0.04) {

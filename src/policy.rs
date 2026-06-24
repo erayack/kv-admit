@@ -12,6 +12,10 @@ pub enum PolicyKind {
     EwmaPreempt,
 }
 
+// prompt_bucket maps floor(log2(prompt_len)) - 4 into this many buckets;
+// the final bucket saturates all larger prompts.
+const PROMPT_BUCKET_COUNT: usize = 8;
+
 #[derive(Debug, Clone)]
 pub struct PolicyState {
     kind: PolicyKind,
@@ -55,7 +59,7 @@ impl PolicyState {
                 0.0
             },
             quantile_k,
-            buckets: (0..8)
+            buckets: (0..PROMPT_BUCKET_COUNT)
                 .map(|_| BucketStats {
                     mean: prior_decode_len.max(1.0),
                     variance: prior_decode_stddev.powi(2).max(0.0),
@@ -113,6 +117,8 @@ impl PolicyState {
     pub fn observe_completion(&mut self, prompt_len: u64, true_decode_len: u64) {
         let observed = true_decode_len as f64;
         if self.kind == PolicyKind::PromptBucketQuantile {
+            // Configurable quantile floors are currently only honored by EwmaQuantile;
+            // PromptBucketQuantile relies on its hardcoded reservation floors instead.
             let idx = self.prompt_bucket(prompt_len);
             let b = &mut self.buckets[idx];
             let old_mean = b.mean;
@@ -150,13 +156,69 @@ mod tests {
     use super::*;
 
     fn waiting(max_tokens: u64) -> WaitingRequest {
+        waiting_with_prompt(10, max_tokens)
+    }
+
+    fn waiting_with_prompt(prompt_len: u64, max_tokens: u64) -> WaitingRequest {
         WaitingRequest {
             id: 0,
             arrival_tick: 0,
-            prompt_len: 10,
+            prompt_len,
             true_decode_len: 1,
             max_tokens,
         }
+    }
+
+    fn prompt_bucket_policy(quantile_k: f64) -> PolicyState {
+        PolicyState::new(
+            PolicyKind::PromptBucketQuantile,
+            0.3,
+            1.0,
+            0.0,
+            None,
+            None,
+            quantile_k,
+        )
+    }
+
+    #[test]
+    fn prompt_bucket_quantile_applies_medium_short_floor() {
+        let policy = prompt_bucket_policy(0.0);
+
+        assert_eq!(
+            policy.reserved_tokens(&waiting_with_prompt(520, 4096)),
+            520 + 768
+        );
+    }
+
+    #[test]
+    fn prompt_bucket_quantile_clamps_floor_to_max_tokens() {
+        let policy = prompt_bucket_policy(0.0);
+
+        assert_eq!(
+            policy.reserved_tokens(&waiting_with_prompt(520, 256)),
+            520 + 256
+        );
+    }
+
+    #[test]
+    fn prompt_bucket_quantile_high_k_reserves_max_tokens() {
+        let policy = prompt_bucket_policy(16.0);
+
+        assert_eq!(
+            policy.reserved_tokens(&waiting_with_prompt(100, 123)),
+            100 + 123
+        );
+    }
+
+    #[test]
+    fn prompt_bucket_quantile_prompt_cap_reserves_max_tokens() {
+        let policy = prompt_bucket_policy(0.0);
+
+        assert_eq!(
+            policy.reserved_tokens(&waiting_with_prompt(560, 123)),
+            560 + 123
+        );
     }
 
     #[test]

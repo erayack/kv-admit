@@ -15,6 +15,7 @@ The factor of `2` accounts for key and value tensors. A live request consumes th
 - `naive`: reserves `prompt_len + max_tokens` before admission.
 - `ewma`: reserves `prompt_len + predicted_decode_len`, where predictions are updated from completed requests.
 - `ewma-quantile`: reserves `prompt_len + ceil(EWMA mean + k·EWMA stddev)`, capped at `max_tokens`. Optional quantile-only floors can keep the adaptive mean/stddev from decaying below configured safety margins.
+- `prompt-bucket-quantile`: reserves `prompt_len + ceil(bucket mean + k·bucket stddev)` from prompt-length buckets, capped at `max_tokens`. It also applies hardcoded decode floors by prompt length: `<320 => 384`, `320..512 => 512`, `512..552 => 768`, and `552..560 => 1024`; `prompt_len >= 560` or `quantile_k >= 16` reserves `max_tokens`.
 - `ewma-preempt`: uses EWMA reservation and terminates running requests under memory pressure, recording wasted decoded tokens.
 
 Prediction knobs:
@@ -59,3 +60,5 @@ The simulation harness is the deep module. It owns tick ordering, request lifecy
 ## Limitations
 
 This is a pure simulator. It intentionally does not model paged KV allocators, prefix caching, CUDA kernels, or real scheduler overheads.
+
+The current `prompt-bucket-quantile` constants are tuned against the synthetic generator used by `src/bin/prompt_cond_sweep.rs`, including its assumed prompt/decode correlation and long-tail behavior. Real traces may need re-tuning or future configurability, so validate on representative serving traces before treating zero-violation synthetic results as general.
